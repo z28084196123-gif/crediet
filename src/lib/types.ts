@@ -251,6 +251,7 @@ export interface ScenarioScene {
   ending_type: EndingType | null
   ending_summary: string | null
   mentor_comment: string | null
+  visual: Record<string, unknown> | null
 }
 
 export interface ScenarioChoice {

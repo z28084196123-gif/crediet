@@ -5,42 +5,12 @@ import { supabase, unwrap } from '../../lib/supabase'
 import { useSopNodes } from '../../lib/queries'
 import type { ChoiceResult, Scenario, ScenarioChoice, ScenarioResult, ScenarioScene } from '../../lib/types'
 import { endingLabel, pointsLabel } from '../../i18n/zh-TW'
-import { isSafeHttpUrl, youtubeEmbedUrl } from '../../lib/media'
+import SceneStage from './SceneStage'
 import { formatNumber } from '../../lib/progress'
 import { Badge, Button, Card, ErrorBox, Loading, PageHeader, ProgressBar, cx } from '../../components/ui'
 
 const pointTone = ['danger', 'warn', 'brand', 'ok'] as const
 const pointBox = ['border-danger bg-danger-soft', 'border-warn bg-warn-soft', 'border-brand bg-brand-soft', 'border-ok bg-ok-soft']
-
-function SceneMedia({ scene }: { scene: ScenarioScene }) {
-  const embed = youtubeEmbedUrl(scene.media_url)
-  if (embed) return <iframe className="aspect-video w-full rounded-lg" src={embed} title={scene.location ?? '場景'} allowFullScreen loading="lazy" />
-  if (!isSafeHttpUrl(scene.media_url)) return null
-  if (/\.(mp4|webm)(\?|$)/i.test(scene.media_url)) return <video className="w-full rounded-lg" src={scene.media_url} controls playsInline />
-  if (/\.(png|jpe?g|webp|gif|avif)(\?|$)/i.test(scene.media_url)) return <img className="w-full rounded-lg" src={scene.media_url} alt={scene.location ?? '場景'} />
-  return <a className="text-sm text-brand underline" href={scene.media_url} target="_blank" rel="noreferrer">觀看場景影片 ↗</a>
-}
-
-function SceneCard({ scene }: { scene: ScenarioScene }) {
-  return (
-    <Card className="space-y-3">
-      {scene.location && <div className="text-xs font-medium tracking-wide text-muted">📍 {scene.location}</div>}
-      <SceneMedia scene={scene} />
-      {scene.narration && <p className="text-sm leading-relaxed text-ink">{scene.narration}</p>}
-      {scene.line && (
-        <div className="flex items-start gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-bold text-brand">
-            {(scene.speaker ?? '客')[0]}
-          </div>
-          <div className="min-w-0 flex-1">
-            {scene.speaker && <div className="mb-1 text-xs text-muted">{scene.speaker}</div>}
-            <div className="rounded-2xl rounded-tl-sm bg-subtle px-4 py-3 text-base leading-relaxed">「{scene.line}」</div>
-          </div>
-        </div>
-      )}
-    </Card>
-  )
-}
 
 export default function ScenarioPlayerPage() {
   const { id } = useParams<{ id: string }>()
@@ -50,6 +20,7 @@ export default function ScenarioPlayerPage() {
   const [picked, setPicked] = useState<{ choice: ScenarioChoice; result: ChoiceResult } | null>(null)
   const [path, setPath] = useState<string[]>([])
   const [result, setResult] = useState<ScenarioResult | null>(null)
+  const [ready, setReady] = useState(false)
 
   const data = useQuery({
     queryKey: ['scenario', id],
@@ -92,6 +63,7 @@ export default function ScenarioPlayerPage() {
     const target = scenes.find((s) => s.key === picked.result.next_scene_key)
     setPath(ids)
     setPicked(null)
+    setReady(false)
     if (target?.ending_type) finish.mutate(ids)
     else setSceneKey(picked.result.next_scene_key)
     window.scrollTo(0, 0)
@@ -102,6 +74,7 @@ export default function ScenarioPlayerPage() {
     setPicked(null)
     setPath([])
     setResult(null)
+    setReady(false)
     finish.reset()
     window.scrollTo(0, 0)
   }
@@ -114,7 +87,7 @@ export default function ScenarioPlayerPage() {
       <>
         <PageHeader title={scenario.title} subtitle="演出結果" />
         <div className="space-y-4">
-          {endScene && <SceneCard scene={endScene} />}
+          {endScene && <SceneStage key={endScene.id} scene={endScene} />}
           <Card className={cx('text-center', tone === 'ok' ? 'border-ok' : tone === 'warn' ? 'border-warn' : 'border-danger')}>
             <Badge tone={tone}>{endingLabel[result.ending.type]}</Badge>
             <div className="mt-2 text-4xl font-bold tabular-nums">{formatNumber(result.score)} 分</div>
@@ -178,9 +151,9 @@ export default function ScenarioPlayerPage() {
         {path.length === 0 && scenario.description && (
           <p className="rounded-lg bg-subtle p-3 text-sm text-muted">{scenario.description}</p>
         )}
-        <SceneCard scene={current} />
+        <SceneStage key={current.id} scene={current} onReady={() => setReady(true)} />
 
-        <div>
+        <div className={cx('transition-opacity duration-500', ready || picked ? 'opacity-100' : 'pointer-events-none opacity-0')} aria-hidden={!ready && !picked}>
           <div className="mb-2 text-sm font-medium">你會怎麼做?</div>
           <div className="space-y-2">
             {sceneChoices.map((c) => {

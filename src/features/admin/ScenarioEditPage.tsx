@@ -7,6 +7,41 @@ import { useSopNodes } from '../../lib/queries'
 import type { EndingType, Scenario, ScenarioChoice, ScenarioScene } from '../../lib/types'
 import { endingLabel, pointsLabel } from '../../i18n/zh-TW'
 import { Badge, Button, Card, Checkbox, ErrorBox, Field, Input, Loading, PageHeader, Select, Textarea } from '../../components/ui'
+import SceneArt from '../scenarios/SceneArt'
+import { BACKGROUNDS, CUSTOMERS, MOODS, PROPS, TECH_MOODS, resolveVisual, type Prop, type SceneVisual } from '../scenarios/visual'
+
+function VisualEditor({ value, onChange, ending }: { value: SceneVisual; onChange: (v: SceneVisual) => void; ending: EndingType | null }) {
+  const set = (p: Partial<SceneVisual>) => onChange({ ...value, ...p })
+  const toggle = (p: Prop) => set({ props: value.props.includes(p) ? value.props.filter((x) => x !== p) : [...value.props, p] })
+  return (
+    <div className="space-y-2 rounded-lg border border-line p-2">
+      <div className="text-sm font-medium">插圖(沒有填影片網址時顯示)</div>
+      <SceneArt visual={value} ending={ending} className="block aspect-video w-full rounded-md" />
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Field label="背景"><Select value={value.bg} onChange={(e) => set({ bg: e.target.value as SceneVisual['bg'] })}>
+          {Object.entries(BACKGROUNDS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </Select></Field>
+        <Field label="客戶"><Select value={value.customer} onChange={(e) => set({ customer: e.target.value as SceneVisual['customer'] })}>
+          {Object.entries(CUSTOMERS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </Select></Field>
+        <Field label="客戶表情"><Select value={value.mood} onChange={(e) => set({ mood: e.target.value as SceneVisual['mood'] })}>
+          {Object.entries(MOODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </Select></Field>
+        <Field label="技師"><Select value={value.tech} onChange={(e) => set({ tech: e.target.value as SceneVisual['tech'] })}>
+          {Object.entries(TECH_MOODS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </Select></Field>
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {(Object.keys(PROPS) as Prop[]).map((p) => (
+          <Checkbox key={p} label={PROPS[p]} checked={value.props.includes(p)} onChange={() => toggle(p)} />
+        ))}
+      </div>
+      {value.bg === 'news' && (
+        <Field label="新聞標題"><Input value={value.caption ?? ''} onChange={(e) => set({ caption: e.target.value })} /></Field>
+      )}
+    </div>
+  )
+}
 
 interface ChoiceDraft { id?: string; label: string; next_scene_key: string; points: number; sop_node_code: string; feedback: string }
 type ChoiceKey = { choice_id: string; points: number; sop_node_code: string | null; feedback: string | null }
@@ -16,6 +51,7 @@ function SceneEditor({ scene, allKeys, choices, keys, onDone }: {
 }) {
   const nodes = useSopNodes()
   const [d, setD] = useState(scene)
+  const [visual, setVisual] = useState<SceneVisual>(() => resolveVisual(scene))
   const [cs, setCs] = useState<ChoiceDraft[]>(() => choices.map((c) => {
     const k = keys.find((x) => x.choice_id === c.id)
     return { id: c.id, label: c.label, next_scene_key: c.next_scene_key, points: k?.points ?? 0, sop_node_code: k?.sop_node_code ?? '', feedback: k?.feedback ?? '' }
@@ -30,6 +66,7 @@ function SceneEditor({ scene, allKeys, choices, keys, onDone }: {
         key: d.key, sort_order: d.sort_order, location: d.location || null, speaker: d.speaker || null, line: d.line || null,
         narration: d.narration || null, media_url: d.media_url || null, ending_type: d.ending_type,
         ending_summary: d.ending_summary || null, mentor_comment: d.mentor_comment || null,
+        visual: { ...visual, caption: visual.caption || undefined },
       }).eq('id', scene.id))
       const list = isEnding ? [] : cs
       const keep = list.filter((c) => c.id).map((c) => c.id!)
@@ -75,7 +112,8 @@ function SceneEditor({ scene, allKeys, choices, keys, onDone }: {
         <Field label="說話的人"><Input value={d.speaker ?? ''} onChange={(e) => setD({ ...d, speaker: e.target.value })} /></Field>
         <Field label="台詞"><Input value={d.line ?? ''} onChange={(e) => setD({ ...d, line: e.target.value })} /></Field>
       </div>
-      <Field label="圖片或影片網址(選填)" hint="YouTube 會自動嵌入;也可放 AI 生成或自己拍的短劇">
+      <VisualEditor value={visual} onChange={setVisual} ending={d.ending_type} />
+      <Field label="圖片或影片網址(選填)" hint="填了會取代插圖。YouTube 會自動嵌入;也可放 AI 生成或自己拍的短劇">
         <Input type="url" value={d.media_url ?? ''} onChange={(e) => setD({ ...d, media_url: e.target.value })} />
       </Field>
 
